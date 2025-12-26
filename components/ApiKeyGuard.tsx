@@ -1,7 +1,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Key, ShieldCheck, ExternalLink, AlertTriangle, Loader2, Palette } from 'lucide-react';
+import { Key, ShieldCheck, ExternalLink, AlertTriangle, Loader2, Palette, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { testApiKeyConnection } from '../services/geminiService';
+import { clsx } from 'clsx';
 
 interface ApiKeyGuardProps {
   children: React.ReactNode;
@@ -11,125 +13,160 @@ const ApiKeyGuard: React.FC<ApiKeyGuardProps> = ({ children }) => {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
+  const [testSuccess, setTestSuccess] = useState(false);
 
   useEffect(() => {
     checkKey();
   }, []);
 
   const checkKey = async () => {
-    // Check if window.aistudio is available and if a key is already selected
     if (window.aistudio) {
       const selected = await window.aistudio.hasSelectedApiKey();
       setHasKey(selected);
     } else {
-      // Fallback for environments where aistudio might not be injected yet
       setHasKey(false);
     }
   };
 
-  const handleOpenSelector = async () => {
-    try {
-      if (window.aistudio) {
-        await window.aistudio.openSelectKey();
-        // The instructions say: "Assume the key selection was successful after triggering openSelectKey() and proceed"
-        // But we'll add a tiny delay or just set state to proceed
-        setIsTesting(true);
-        setTestError(null);
-        
-        // Simulate a connection test
-        setTimeout(() => {
-          setIsTesting(false);
-          setHasKey(true);
-        }, 1500);
-      }
-    } catch (err) {
-      setTestError("Failed to open the secure key selector. Please refresh and try again.");
+  const handleOpenInput = async () => {
+    if (window.aistudio) {
+      await window.aistudio.openSelectKey();
+      setTestError(null);
+      setTestSuccess(false);
+      
+      // CRITICAL: Assume the key selection was successful after triggering openSelectKey() and proceed to the app.
+      // This mitigates the race condition where hasSelectedApiKey() might not update immediately.
+      setHasKey(true);
     }
+  };
+
+  const handleVerify = async () => {
+    setIsTesting(true);
+    setTestError(null);
+    
+    // Test the actual connection using the newly selected key
+    const result = await testApiKeyConnection();
+    
+    if (result.success) {
+      setTestSuccess(true);
+      setTimeout(() => {
+        setHasKey(true);
+      }, 1000);
+    } else {
+      setTestError(result.message);
+    }
+    setIsTesting(false);
   };
 
   if (hasKey === null) {
     return (
-      <div className="flex items-center justify-center h-screen bg-neutral-900">
+      <div className="flex items-center justify-center h-screen bg-neutral-950">
         <Loader2 className="w-12 h-12 text-yellow-500 animate-spin" />
       </div>
     );
   }
 
-  if (hasKey) {
+  if (hasKey && !isTesting && !testError) {
     return <>{children}</>;
   }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black p-4">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-neutral-800 via-neutral-950 to-black opacity-80"></div>
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-neutral-900 via-neutral-950 to-black"></div>
       
       <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative max-w-lg w-full bg-neutral-900 border border-white/10 p-8 rounded-lg shadow-2xl overflow-hidden"
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative max-w-md w-full bg-neutral-900 border border-white/10 p-8 rounded-2xl shadow-2xl overflow-hidden"
       >
-        {/* Artistic accent */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-yellow-500 via-orange-500 to-red-500"></div>
+        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-yellow-500 via-orange-500 to-red-500"></div>
         
         <div className="flex flex-col items-center text-center space-y-6">
-          <div className="w-20 h-20 bg-yellow-500/10 rounded-full flex items-center justify-center border border-yellow-500/20">
-            <Palette className="w-10 h-10 text-yellow-500" />
+          <div className="w-16 h-16 bg-yellow-500/10 rounded-2xl flex items-center justify-center border border-yellow-500/20 rotate-3">
+            <Palette className="w-8 h-8 text-yellow-500" />
           </div>
           
-          <div className="space-y-2">
-            <h2 className="text-3xl font-caveat font-bold text-white">Unlock the Studio</h2>
-            <p className="text-neutral-400 font-sans text-sm">
-              To provide high-quality AI generation, this app requires a professional API key from a paid Google Cloud project.
-            </p>
+          <div className="space-y-1">
+            <h2 className="text-3xl font-caveat font-bold text-white">Art Studio Access</h2>
+            <p className="text-neutral-500 text-xs uppercase tracking-widest font-bold">Professional API Authorization</p>
           </div>
 
-          <div className="w-full space-y-4 pt-4">
-            <button
-              onClick={handleOpenSelector}
-              disabled={isTesting}
-              className="w-full flex items-center justify-center gap-3 bg-yellow-500 hover:bg-yellow-400 text-black font-permanent-marker py-4 rounded-sm transition-all transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isTesting ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Testing Connection...</span>
-                </>
-              ) : (
-                <>
-                  <Key className="w-5 h-5" />
-                  <span>Configure Professional Key</span>
-                </>
-              )}
-            </button>
-            
-            <div className="flex flex-col gap-2">
-              <a 
-                href="https://ai.google.dev/gemini-api/docs/billing" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1 text-xs text-neutral-500 hover:text-white transition-colors"
+          <div className="w-full space-y-4">
+            {/* Step 1: Input API Key via Dialog */}
+            <div className="space-y-2 text-left">
+              <label className="text-[10px] font-black text-neutral-500 uppercase tracking-tighter ml-1">Step 1: Select API Key</label>
+              <button 
+                onClick={handleOpenInput}
+                className="w-full flex items-center justify-between bg-black/50 border border-white/10 hover:border-yellow-500/50 p-4 rounded-xl transition-all group"
               >
-                <ShieldCheck size={12} />
-                <span>Learn about secure billing & setup</span>
-                <ExternalLink size={10} />
-              </a>
+                <div className="flex items-center gap-3">
+                  <Key size={18} className="text-neutral-600 group-hover:text-yellow-500 transition-colors" />
+                  <span className="text-neutral-500 font-mono text-sm">••••••••••••••••••••</span>
+                </div>
+                <div className="text-[10px] font-bold text-yellow-500/40 group-hover:text-yellow-500 flex items-center gap-1">
+                  <span>Enter Key</span>
+                  <ChevronRight size={12} />
+                </div>
+              </button>
+            </div>
+
+            {/* Step 2: Verification (Optional but helpful UI) */}
+            <div className="space-y-2 text-left">
+              <label className="text-[10px] font-black text-neutral-500 uppercase tracking-tighter ml-1">Step 2: Authenticate (Optional)</label>
+              <button
+                onClick={handleVerify}
+                disabled={isTesting}
+                className={clsx(
+                  "w-full flex items-center justify-center gap-3 font-permanent-marker text-lg py-4 rounded-xl transition-all transform active:scale-95 shadow-xl",
+                  testSuccess ? "bg-green-500 text-white" : "bg-white text-black hover:bg-yellow-400"
+                )}
+              >
+                {isTesting ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : testSuccess ? (
+                  <>
+                    <CheckCircle2 className="w-5 h-5" />
+                    <span>Access Granted</span>
+                  </>
+                ) : (
+                  <span>Verify My Key</span>
+                )}
+              </button>
             </div>
           </div>
 
-          {testError && (
-            <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-sm text-red-400 text-xs text-left w-full">
-              <AlertTriangle className="shrink-0 w-4 h-4" />
-              <span>{testError}</span>
-            </div>
-          )}
+          <AnimatePresence>
+            {testError && (
+              <motion.div 
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-start gap-3 p-4 bg-red-500/5 border border-red-500/20 rounded-xl text-red-400 text-xs text-left w-full"
+              >
+                <AlertTriangle className="shrink-0 w-4 h-4 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold">Invalid Key Detected</p>
+                  <p className="opacity-80 leading-relaxed">{testError}</p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          <div className="pt-6 text-[10px] text-neutral-600 uppercase tracking-[0.2em]">
-            Art Museum Studio • Privacy Guaranteed
+          <div className="pt-4 flex flex-col items-center gap-3">
+            <a 
+              href="https://ai.google.dev/gemini-api/docs/billing" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 text-[10px] text-neutral-600 hover:text-white transition-colors uppercase font-bold tracking-widest"
+            >
+              <ShieldCheck size={12} />
+              <span>Billing & Project Guide</span>
+              <ExternalLink size={10} />
+            </a>
           </div>
         </div>
-        
-        {/* Decorative corner */}
-        <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-yellow-500/5 rounded-full blur-3xl"></div>
       </motion.div>
     </div>
   );
