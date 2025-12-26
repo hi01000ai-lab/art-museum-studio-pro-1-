@@ -1,8 +1,5 @@
-
 {
-  "name": "Art Museum Studio Pro",
-  "description": "A React application to transform photos into art masterpieces using professional Gemini models with secure API key management.",
-  "requestFramePermissions": [
-    "camera"
-  ]
+  "name": "art-museum-studio",
+  "description": "A React application to transform photos into art masterpieces using Gemini.",
+  "requestFramePermissions": []
 }
